@@ -71,6 +71,16 @@ tz    <- geotop_tz
 :::
 ::::
 
+## The simulation has finished... now what?
+
+![](resources/worried_modeller.svg){fig-align="center" width="58%"}
+
+Thousands of maps, tables and profiles: **where do I start?**
+
+::: notes
+Pause here: everyone who has run GEOtop knows this feeling. The next slide gives the answer: geotop.inpts.
+:::
+
 ## The configuration file is the map of the simulation
 
 :::: columns
