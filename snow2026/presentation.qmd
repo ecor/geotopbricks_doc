@@ -51,6 +51,24 @@ tz    <- geotop_tz
 
 # GEOtop {background-color="#1f4e79"}
 
+## Snow in the mountain water cycle
+
+Hydrology studies how water moves and is stored in a catchment: in the Alps, **snow** is the
+seasonal reservoir that shifts precipitation from winter to spring runoff.
+
+:::: columns
+::: {.column width="52%"}
+![](../erum2020/resources/images/geotop_landscape.png){height="360px"}
+:::
+::: {.column width="48%"}
+![](../erum2020/resources/images/valdifumo.jpg){height="360px"}
+:::
+::::
+
+::: notes
+Figures from the eRum 2020 talk (slide 2). Left: water cycle processes simulated by GEOtop. Right: Val di Fumo (Adamello).
+:::
+
 ## GEOtop in one slide {.smaller}
 
 :::: columns
