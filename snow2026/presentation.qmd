@@ -37,34 +37,6 @@ wpath <- default_wpath()     ## GEOtop 3D run, Val Venosta/Vinschgau (to be repl
 tz    <- geotop_tz
 ```
 
-## Who are we?
-
-:::: columns
-::: {.column width="30%"}
-![](../erum2020/resources/images/emanuele.jpg){width="80%"}
-
-:::: columns
-::: {.column width="50%"}
-![](../erum2020/resources/images/giacomo.jpg){width="100%"}
-:::
-::: {.column width="50%"}
-![](../erum2020/resources/images/elisa.jpg){width="100%"}
-:::
-::::
-:::
-::: {.column width="70%"}
-- Environmental engineers with a hydrological background
-  (more deterministic and physically based than statistical!)
-- Researchers, self-employed and freelancers: [www.rendena100.eu](https://www.rendena100.eu)
-- Authors of several R packages, R enthusiasts
-- Users and developers of the GEOtop hydrological model: hydrology, environmental
-  science, C/C++, parallel programming, High Performance Computing
-:::
-::::
-
-::: notes
-Emanuele Cordano (Rendena100), Giacomo Bertoldi and Elisa Bortoli (Eurac Research). From useR! 2019 and eRum 2020.
-:::
 
 ## Outline
 
@@ -237,6 +209,8 @@ dem <- get.geotop.inpts.keyword.value("DemFile", wpath = wpath, raster = TRUE)
 ## Numeric vectors: coordinates of the control points
 get.geotop.inpts.keyword.value("CoordinatePointX", wpath = wpath, numeric = TRUE)
 ```
+
+
 
 ## Time series at a control point
 

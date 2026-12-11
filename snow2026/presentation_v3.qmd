@@ -1,0 +1,699 @@
+---
+title: "From GEOtop snow simulations to interactive maps"
+subtitle: "geotopbricks and R/Shiny for snow modelling"
+author: "Emanuele Cordano (Rendena100)"
+date: "2027-02-01"
+date-format: "MMMM YYYY"
+institute: "Snow modelling course, University of Trento"
+format:
+  revealjs:
+    theme: default
+    logo: ../erum2020/resources/logo/logo_rendena100.png
+    footer: "geotopbricks · GEOtop · R/Shiny — snow2026"
+    slide-number: true
+    code-line-numbers: false
+    highlight-style: github
+    embed-resources: true
+    width: 1280
+    height: 720
+execute:
+  echo: true
+  message: false
+  warning: false
+knitr:
+  opts_chunk:
+    fig.align: center
+    fig.width: 11
+    fig.height: 4.6
+    dev: png
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+source("R/snow_helpers.R")
+library(ggplot2)
+wpath <- default_wpath()     ## GEOtop 3D run, Val Venosta/Vinschgau (to be replaced by Dischma)
+tz    <- geotop_tz
+```
+
+
+## Outline
+
+1. **GEOtop**: hydrology, snow and a physically based model
+2. **geotopbricks**: why, what it does, reading GEOtop through its own keywords
+3. **1D case**: Val Mazia/Matsch (points B2 and P2)
+4. **3D case**: Val Venosta/Vinschgau, with snow and discharge
+5. **Snow application**: Val Rendena, snow cover and climate scenarios
+6. **From scripts to apps**: interactive exploration with R/Shiny
+7. **Discussion, conclusions and further developments**
+
+::: notes
+Long version: cut slides as needed to fit 30 minutes.
+:::
+
+# GEOtop {background-color="#1f4e79"}
+
+## Snow in the mountain water cycle
+
+Hydrology studies how water moves and is stored in a catchment: in the Alps, **snow** is the
+seasonal reservoir that shifts precipitation from winter to spring runoff.
+
+:::: columns
+::: {.column width="52%"}
+![](../erum2020/resources/images/geotop_landscape.png){height="360px"}
+:::
+::: {.column width="48%"}
+![](../erum2020/resources/images/valdifumo.jpg){height="360px"}
+:::
+::::
+
+::: notes
+Figures from the eRum 2020 talk (slide 2). Left: water cycle processes simulated by GEOtop. Right: Val di Fumo (Adamello).
+:::
+
+## Hydrological models {.smaller}
+
+:::: columns
+::: {.column width="30%"}
+![](../erum2020/resources/images/geotop_grid_mod2.jpg){height="300px"}
+:::
+::: {.column width="25%"}
+![](../erum2020/resources/images/water_balance.png){height="300px"}
+:::
+::: {.column width="45%"}
+Models that estimate river discharge, soil water content, evapotranspiration,
+snow cover... (*output*) as a function of weather forcings and of the soil, land cover
+and geomorphological characterization of the basin (*input*).
+:::
+::::
+
+Soil water mass balance: $\frac{\partial \theta}{\partial t} = \nabla \cdot \left[ K \, \nabla (\psi + z_f) \right] + S$
+
+Soil heat (energy) balance: $C_s \frac{\partial T_s}{\partial t} = \nabla \cdot \left[ K_t \, \nabla T_s \right] + \lambda S$
+
+## GEOtop in one slide {.smaller}
+
+:::: columns
+::: {.column width="45%"}
+![](../erum2020/resources/images/geotop_revised.png){width="100%"}
+:::
+::: {.column width="55%"}
+- Distributed, physically based model of the **water and energy balance**
+  ([geotop.org](https://www.geotop.org), open source C/C++)
+- Multi-layer **snowpack**: accumulation, compaction, melt, refreezing, sublimation
+- Two ways of running it:
+  - **1D**: water and energy balance in a single soil column; ideal to
+    simulate snow depth, snow water equivalent (SWE) and soil temperature
+  - **3D**: as 1D, plus the challenge of understanding what happens to
+    runoff: three-dimensional water balance (3D Richards equation)
+- **Output**: maps (SWE, snow depth, ...), point time series, snow and soil
+  profiles, basin averages, discharge
+:::
+::::
+
+## GEOtop: 1D and 3D set-ups
+
+- **1D**: only vertical fluxes → balances at local scale (one soil column)
+- **3D**: vertical and lateral fluxes → balances at basin scale
+
+![](../erum2020/resources/images/geotop_ET_SWC.png){fig-align="center" height="430px"}
+
+## GEOtop: software package and source code
+
+:::: columns
+::: {.column width="50%"}
+GEOtop is an open source software package (GPL-3 licence):
+
+- written in C/C++
+- released in 2014 as free open source (version 2.0); re-engineered as version 3.0
+- scientifically tested and published
+
+Source code and documentation: <https://github.com/geotopmodel/geotop>
+:::
+::: {.column width="50%"}
+![](../erum2020/resources/images/geotop_paper_2017.png){width="100%"}
+:::
+::::
+
+## The simulation has finished... now what?
+
+![](resources/worried_modeller.svg){fig-align="center" width="58%"}
+
+Thousands of maps, tables and profiles: **where do I start?**
+
+::: notes
+Pause here: everyone who has run GEOtop knows this feeling. The next slide gives the answer: geotop.inpts.
+:::
+
+## geotopbricks: why?
+
+- Complex input/output/configuration files (the *front end*) and data that are
+  difficult to handle
+- Need of a user-friendly environment for GEOtop data tidying and data analytics: **R**
+
+![](../erum2020/resources/images/Capture_IO_GEOtopJPG.JPG){fig-align="center" width="70%"}
+
+## geotopbricks: what it does
+
+The aim of **geotopbricks** (since 2013) is to import all GEOtop simulation data into **R**
+using the *keyword = value* syntax of `geotop.inpts`. It:
+
+- parses the `geotop.inpts` configuration file;
+- derives from the keywords the source files of input and output data;
+- imports time series (precipitation, temperature, soil water content, snow...)
+  as `zoo` or `data.frame` objects;
+- imports spatial and spatio-temporal grids as `RasterLayer` / `RasterBrick` objects
+  (**raster** package).
+
+<https://cran.r-project.org/package=geotopbricks>
+
+## The configuration file is the map of the simulation
+
+:::: columns
+::: {.column width="40%"}
+![](../erum2020/resources/images/Capture_IO_GEOtopJPG.JPG){width="100%"}
+:::
+::: {.column width="60%"}
+All inputs and outputs are declared in **`geotop.inpts`** as `keyword = value`:
+
+```
+InitDateDDMMYYYYhhmm = 16/10/2010 12:00
+EndDateDDMMYYYYhhmm  = 16/10/2012 12:00
+PointOutputFile      = "output-tabs/point"
+SnowCoveredAreaFile  = "output-tabs/snowcover"
+SWEMapFile           = "output-maps/SWE"
+SnowDepthMapFile     = "output-maps/snowdepth"
+```
+
+**geotopbricks** parses `geotop.inpts` and imports the data into R:
+the user asks for a *keyword*, not for a file.
+:::
+::::
+
+# geotopbricks {background-color="#1f4e79"}
+
+## One function, many data types
+
+```{r}
+#| code-line-numbers: "|1-2|4-5|7-8|10-11"
+library(geotopbricks)
+wpath  ## the simulation folder (contains geotop.inpts)
+
+## A date
+get.geotop.inpts.keyword.value("InitDateDDMMYYYYhhmm", date = TRUE, wpath = wpath, tz = tz)
+
+## A static map (raster)
+dem <- get.geotop.inpts.keyword.value("DemFile", wpath = wpath, raster = TRUE)
+
+## Numeric vectors: coordinates of the control points
+get.geotop.inpts.keyword.value("CoordinatePointX", wpath = wpath, numeric = TRUE)
+```
+
+
+
+## Time series at a control point
+
+```{r}
+#| code-line-numbers: "|1|2|3|4"
+point6 <- get.geotop.inpts.keyword.value("PointOutputFile", wpath = wpath,
+            data.frame = TRUE, level = 6,                 ## point 6 -> point0006.txt
+            date_field = "Date12.DDMMYYYYhhmm.", tz = tz)
+class(point6)                                             ## a 'zoo' time series
+grep("snow", names(point6), value = TRUE)
+```
+
+## Maps at a given time
+
+```{r}
+#| code-line-numbers: "|1|2"
+swe <- rasterFromOutput2DMap("SWEMapFile", when = as.POSIXct("2011-03-01 12:00", tz = tz),
+                             wpath = wpath, tz = tz, use.read.raster.from.url = FALSE)
+swe
+```
+
+The same call works for `SnowDepthMapFile` and for any other 2D output map;
+`brickFromOutputSoil3DTensor()` does the same for 3D soil variables.
+
+# 1D case: Val Mazia/Matsch {background-color="#1f4e79"}
+
+## 1D GEOtop simulation in an Alpine site: 2 points
+
+Soil water content (SWC) at two points, **P2** and **B2**, in Val Mazia/Matsch,
+South Tyrol, Italy ([LTER Matsch/Mazia](http://lter.eurac.edu/en)).
+
+:::: columns
+::: {.column width="30%"}
+![](../erum2020/resources/images/B2_P2.png){height="170px"}
+![](../erum2020/resources/images/mazia_2.png){height="170px"}
+:::
+::: {.column width="30%"}
+![](../erum2020/resources/images/water_balance.png){height="340px"}
+:::
+::: {.column width="40%"}
+![](../erum2020/resources/images/B2_new.png){height="340px"}
+:::
+::::
+
+## The simulation folder of B2
+
+```{r}
+wpath_B2 <- "../erum2020/resources/simulation/Matsch_B2_Ref_007"
+wpath_P2 <- "../erum2020/resources/simulation/Matsch_P2_Ref_007"
+```
+
+![](../erum2020/resources/images/geotop_folder_B2.png){fig-align="center" height="420px"}
+
+## Getting simulation input data
+
+Meteorological forcings are retrieved through the keyword **`MeteoFile`**:
+
+```{r}
+meteo <- get.geotop.inpts.keyword.value("MeteoFile", wpath = wpath_B2,
+                                        data.frame = TRUE, tz = tz)
+class(meteo)
+head(meteo[12:14, c("Iprec", "AirT", "Swglobal")])
+```
+
+## Precipitation and air temperature at B2
+
+```{r}
+#| echo: false
+library(reshape2)
+library(lubridate)
+days_b2 <- as.Date("2010-05-10") + days(0:10)
+met <- data.frame(time = as.POSIXct(zoo::index(meteo)), coredata(meteo)[, c("Iprec", "AirT")])
+met <- met[as.Date(met$time) %in% days_b2, ]
+ggplot(met, aes(time)) +
+  geom_col(aes(y = Iprec), fill = "blue", alpha = 0.6) +
+  geom_line(aes(y = AirT / 2), colour = "red", linewidth = 0.8) +
+  scale_y_continuous("Precipitation intensity [mm/h]",
+                     sec.axis = sec_axis(~ . * 2, name = "Air temperature [deg C]")) +
+  labs(x = NULL, title = "Air temperature and precipitation intensity at B2") +
+  theme_bw(base_size = 15)
+```
+
+## Getting simulation output data
+
+Soil water content profiles at B2 and P2:
+
+```{r}
+#| code-line-numbers: "|1-3|4-5|8"
+SWC_B2 <- get.geotop.inpts.keyword.value("SoilLiqContentProfileFile",
+            wpath = wpath_B2, data.frame = TRUE,
+            date_field = "Date12.DDMMYYYYhhmm.", tz = tz,
+            zlayer.formatter = "z%04d")
+SWC_P2 <- get.geotop.inpts.keyword.value("SoilLiqContentProfileFile",
+            wpath = wpath_P2, data.frame = TRUE,
+            date_field = "Date12.DDMMYYYYhhmm.", tz = tz, zlayer.formatter = "z%04d")
+## help(get.geotop.inpts.keyword.value) for more details!
+```
+
+## Soil water content at P2 and B2
+
+```{r}
+#| echo: false
+depths <- sprintf("z%04d", c(3, 9, 18, 45))
+hudepths <- setNames(sprintf("depth %02d cm", c(3, 9, 18, 45)), depths)
+to_long <- function(x, site) {
+  d <- data.frame(time = as.POSIXct(zoo::index(x)), coredata(x)[, depths])
+  d <- d[as.Date(d$time) %in% days_b2, ]
+  d <- melt(d, id = "time"); d$site <- site; d
+}
+swc <- rbind(to_long(SWC_B2, "B2"), to_long(SWC_P2, "P2"))
+ggplot(swc, aes(time, value, colour = variable, linetype = site)) + geom_line(linewidth = 0.8) +
+  scale_colour_manual(values = rainbow(length(depths)), labels = hudepths) +
+  labs(x = NULL, y = "Soil water content [-]", colour = NULL, linetype = NULL) +
+  theme_bw(base_size = 15)
+```
+
+# 3D case: Val Venosta/Vinschgau {background-color="#1f4e79"}
+
+## 3D spatially distributed simulation: Val Venosta/Vinschgau
+
+Upper Adige river basin, Alps (I/CH/A):
+
+```{r}
+basin <- get.geotop.inpts.keyword.value("LandCoverMapFile", wpath = wpath, raster = TRUE)
+basin
+```
+
+## Input geospatial map: elevation and weather station
+
+```{r}
+#| echo: false
+library(leaflet)
+elev <- get.geotop.inpts.keyword.value("DemFile", wpath = wpath, raster = TRUE)
+raster::crs(elev) <- "+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs"
+mx <- get.geotop.inpts.keyword.value("MeteoStationCoordinateX", wpath = wpath, numeric = TRUE)
+my <- get.geotop.inpts.keyword.value("MeteoStationCoordinateY", wpath = wpath, numeric = TRUE)
+mll <- sf::st_coordinates(sf::st_transform(sf::st_as_sf(data.frame(x = mx, y = my),
+          coords = c("x", "y"), crs = 32632), 4326))
+pal <- colorNumeric("BrBG", domain = raster::values(elev), na.color = "transparent", reverse = TRUE)
+leaflet(width = "100%", height = 520) |>
+  addTiles(urlTemplate = "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+           attribution = "Map data: &copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap (CC-BY-SA)") |>
+  addRasterImage(elev, colors = pal, opacity = 0.8) |>
+  addLegend("bottomright", pal = pal, values = raster::values(elev), title = "Elevation [m]") |>
+  addCircleMarkers(lng = mll[, 1], lat = mll[, 2], label = "Meteo", radius = 4, color = "red") |>
+  addScaleBar()
+```
+
+## Val Venosta/Vinschgau (1 km grid, 2010-2012)
+
+```{r}
+#| echo: false
+#| fig-height: 5
+pts <- snow_points(wpath)
+pts$z <- round(raster::extract(dem, pts[, c("x", "y")]))
+dem_df <- as.data.frame(raster::rasterToPoints(dem)); names(dem_df)[3] <- "z"
+ggplot() +
+  geom_raster(data = dem_df, aes(x, y, fill = z)) +
+  scale_fill_gradientn("Elevation\n[m a.s.l.]", colours = terrain.colors(10)) +
+  geom_point(data = pts, aes(x, y), shape = 21, fill = "red", size = 3) +
+  geom_text(data = pts, aes(x, y, label = sprintf("P%d (%d m)", id, z)),
+            nudge_y = 1500, size = 3.4) +
+  coord_equal() + theme_bw() + labs(x = NULL, y = NULL)
+```
+
+12 control points from the valley floor (~580 m) to the glaciated ridges (~3100 m).
+
+## SWE along an elevation gradient
+
+`snow_point_series()` wraps `get.geotop.inpts.keyword.value("PointOutputFile", level = i, ...)`
+
+```{r}
+#| echo: false
+sel <- c(3, 6, 12)                                       ## ~1960, ~2770, ~3120 m
+swe_pts <- do.call(rbind, lapply(sel, function(i) {
+  s <- daily_mean(snow_point_series(wpath, i)[, "snow_water_equivalent.mm."])
+  data.frame(time = zoo::index(s), swe = as.numeric(s), point = sprintf("P%d (%d m)", i, pts$z[i]))
+}))
+swe_pts <- subset(swe_pts, time < as.Date("2011-09-01"))   ## hydrological year 2010-11
+ggplot(swe_pts, aes(time, swe, colour = point)) + geom_line(linewidth = 0.9) +
+  labs(x = NULL, y = "SWE [mm]", colour = NULL) + theme_bw(base_size = 15)
+```
+
+::: notes
+Same code for every point: only `level` changes. Note the delay in melt-out with elevation.
+:::
+
+## Snow maps through the winter
+
+`snow_map()` wraps `rasterFromOutput2DMap("SWEMapFile", when = dates, ...)`
+
+```{r}
+#| echo: false
+#| fig-height: 4
+dates <- c("2010-12-15", "2011-02-15", "2011-04-15", "2011-06-01")
+invisible(capture.output(swe_maps <- snow_map(wpath, paste(dates, "12:00"), keyword = "SWEMapFile")))
+swe_df <- do.call(rbind, lapply(seq_along(dates), function(k) {
+  d <- as.data.frame(raster::rasterToPoints(swe_maps[[k]])); names(d)[3] <- "swe"
+  d$date <- dates[k]; d }))
+ggplot(swe_df, aes(x, y, fill = pmin(swe, 500))) + geom_raster() + facet_wrap(~ date, nrow = 1) +
+  scale_fill_gradientn("SWE [mm]", colours = c("grey90", "lightblue", "blue", "navy")) +
+  coord_equal() + theme_void(base_size = 14)
+```
+
+## The basin view: snow cover and mean SWE
+
+`get.geotop.inpts.keyword.value("SnowCoveredAreaFile", data.frame = TRUE, ...)`
+
+```{r}
+#| echo: false
+sca <- daily_mean(snow_basin_series(wpath)[, c("perc.SCA", "SWEav")])
+sca_df <- data.frame(time = zoo::index(sca), coredata(sca))
+sca_df <- subset(sca_df, time < as.Date("2011-09-01"))       ## hydrological year 2010-11
+ggplot(sca_df, aes(time)) +
+  geom_area(aes(y = perc.SCA), fill = "lightblue", alpha = 0.6) +
+  geom_line(aes(y = SWEav / 2), colour = "navy", linewidth = 0.8) +
+  scale_y_continuous("Snow covered area [%]", sec.axis = sec_axis(~ . * 2, name = "Mean SWE [mm]")) +
+  labs(x = NULL) + theme_bw(base_size = 15)
+```
+
+::: notes
+SWEav in summer is noisy: probably averaged over the few cells still snow-covered (glaciers). Check before the seminar.
+:::
+
+## Peak SWE vs elevation
+
+```{r}
+#| echo: false
+#| fig-height: 4.4
+pts$peak_swe <- sapply(pts$id, function(i)
+  max(snow_point_series(wpath, i)[, "snow_water_equivalent.mm."], na.rm = TRUE))
+ggplot(pts, aes(z, peak_swe, label = paste0("P", id))) + geom_point(size = 3, colour = "navy") +
+  geom_text(nudge_y = 30) + labs(x = "Elevation [m a.s.l.]", y = "Peak SWE [mm]") +
+  theme_bw(base_size = 15)
+```
+
+A few lines of R per question: **the simulation becomes a dataset**.
+
+## 3D output map: soil water content
+
+```{r}
+#| echo: false
+#| fig-height: 4.4
+end3d <- get.geotop.inpts.keyword.value("EndDateDDMMYYYYhhmm", date = TRUE, wpath = wpath, tz = tz)
+when3d <- end3d - years(1) - months(2)
+invisible(capture.output(b3d <- brickFromOutputSoil3DTensor(x = "SoilLiqContentTensorFile",
+                                  when = when3d, wpath = wpath, tz = tz)))
+lay <- 1:min(4, raster::nlayers(b3d))
+b_df <- do.call(rbind, lapply(lay, function(k) {
+  d <- as.data.frame(raster::rasterToPoints(b3d[[k]])); names(d)[3] <- "theta"
+  d$layer <- names(b3d)[k]; d }))
+ggplot(b_df, aes(x, y, fill = theta)) + geom_raster() + facet_wrap(~ layer, nrow = 1) +
+  scale_fill_distiller("SWC [-]", palette = "PuBu", direction = 1) +
+  coord_equal() + theme_void(base_size = 13)
+```
+
+```r
+brickFromOutputSoil3DTensor("SoilLiqContentTensorFile", wpath = wpath, when = when3d)
+```
+
+## 3D output: surface water discharge at the outlet
+
+```{r}
+#| echo: false
+dis <- get.geotop.inpts.keyword.value("DischargeFile", wpath = wpath, data.frame = TRUE,
+         formatter = "", date_field = "DATE.day.month.year.hour.min.", tz = tz)
+bas <- get.geotop.inpts.keyword.value("BasinOutputFile", wpath = wpath, data.frame = TRUE,
+         formatter = "", date_field = "Date12.DDMMYYYYhhmm.", tz = tz)
+dd <- function(x, f) { a <- aggregate(x, as.Date(zoo::index(x)), f, na.rm = TRUE)
+                       data.frame(time = zoo::index(a), v = as.numeric(a)) }
+q  <- dd(dis[, "Qtot.m3.s."], mean)
+p  <- dd(bas[, "Pnet.mm."], sum)
+et <- dd(bas[, "Evap_surface.mm."] + bas[, "Transpiration_canopy.mm."], sum)
+qd <- merge(merge(q, p, by = "time", suffixes = c("_q", "_p")), et, by = "time")
+names(qd) <- c("time", "Q", "P", "ET")
+qd <- subset(qd, time >= as.Date("2010-11-01") & time < as.Date("2011-11-01"))
+k <- max(qd$P, na.rm = TRUE) / max(qd$Q, na.rm = TRUE)
+ggplot(qd, aes(time)) +
+  geom_col(aes(y = P / k), fill = "blue", alpha = 0.4) +
+  geom_line(aes(y = ET / k), colour = "darkgreen") +
+  geom_line(aes(y = Q), colour = "red", linewidth = 0.8) +
+  scale_y_continuous("Discharge [m3/s] (red)",
+                     sec.axis = sec_axis(~ . * k, name = "Precipitation (blue) / ET (green) [mm/day]")) +
+  labs(x = NULL) + theme_bw(base_size = 15)
+```
+
+# Snow application: Val Rendena {background-color="#1f4e79"}
+
+## Application: snow cover modelling
+
+Occurrence of large herbivores depending on feeding station location and **snow cover**:
+
+![](../erum2020/resources/images/rendena_roe_deer_meteo_v2.jpg){fig-align="center" width="70%"}
+
+## Snow spatial distribution in winter (DJFM)
+
+| Winter | Mean depth [mm] | Duration [days] |
+|:---:|:---:|:---:|
+| 2013-2014 | ![](../erum2020/resources/images/map/mean_OBS_2014_winter.png){height="230px"} | ![](../erum2020/resources/images/map/nday_OBS_2014_winter.png){height="230px"} |
+| 2014-2015 | ![](../erum2020/resources/images/map/mean_OBS_2015_winter.png){height="230px"} | ![](../erum2020/resources/images/map/nday_OBS_2015_winter.png){height="230px"} |
+
+## Snow depth and cover variability vs elevation
+
+```{r}
+#| echo: false
+#| fig-height: 5
+title_v <- c("Duration (days)", "Mean Depth (mm)", "Max Depth (mm)")
+rd <- "../erum2020/resources/data/"
+oo2 <- rbind(
+  transform(read.csv(paste0(rd, "nday_altitude.csv")), variable = title_v[1]),
+  transform(read.csv(paste0(rd, "mean_altitude.csv")), variable = title_v[2]),
+  transform(read.csv(paste0(rd, "max_altitude.csv")),  variable = title_v[3]))
+ggplot(oo2, aes(altitude, median, colour = decade, fill = decade)) +
+  geom_ribbon(aes(ymin = q25, ymax = q75), alpha = 0.3, colour = NA) + geom_line() +
+  scale_colour_manual("Decade/Scenario", values = c("blue", "green", "magenta", "orange")) +
+  scale_fill_manual("Decade/Scenario", values = c("blue", "green", "magenta", "orange")) +
+  facet_grid(variable ~ scenario_type, scales = "free_y") +
+  labs(x = "Elevation (m a.s.l.)", y = "Snow cover / snow quantity",
+       title = "Snow cover and snow quantity vs elevation (median, Q25-Q75)") +
+  theme_bw(base_size = 12)
+```
+
+# From scripts to apps {background-color="#1f4e79"}
+
+## Why Shiny?
+
+- Simulations are **big** (here: 1462 snapshots for each map variable) and
+  **multi-dimensional** (space × time × variable × depth)
+- Static figures answer *one* question; an app lets you ask *many*
+- With Shiny the same geotopbricks code becomes **reactive**: the user picks
+  the variable, the date and the point, and R reads only what is needed
+
+**Live example**: [geotopshiny on rendena101.cloud](http://rendena101.cloud:3838/public/geotopshiny_dev/geotopshiny01point_multiwpath/) (full app, multi-simulation)
+
+**Teaching example** (this folder): `snow2026/app/app.R`
+
+## Anatomy of the teaching app
+
+```{r}
+#| eval: false
+#| code-line-numbers: "|3-7|8|10-14|11"
+ui <- fluidPage(
+  sidebarLayout(
+    sidebarPanel(
+      selectInput("keyword", "Map variable",
+                  c(SWE = "SWEMapFile", "Snow depth" = "SnowDepthMapFile")),
+      sliderInput("when", "Date", min = start, max = end, value = start),
+      selectInput("point", "Control point", choices = pts$id)),
+    mainPanel(leafletOutput("map"), plotOutput("series"))))
+
+server <- function(input, output, session) {
+  snow <- reactive(snow_map(wpath, input$when, keyword = input$keyword))  ## geotopbricks
+  output$map <- renderLeaflet(leaflet() %>% addTiles() %>% addRasterImage(snow()))
+  output$series <- renderPlot(plot(snow_point_series(wpath, as.integer(input$point))))
+}
+shinyApp(ui, server)
+```
+
+Three inputs, two outputs, **one geotopbricks call per output**.
+
+## Live demo
+
+:::: columns
+::: {.column width="50%"}
+**What to look at**
+
+1. SWE map on a winter date, then move the slider into the melt season
+2. Click a high and a low control point: compare timing of melt-out
+3. Switch to snow depth: density at work
+4. Basin snow cover vs time
+:::
+::: {.column width="50%"}
+**Things to notice**
+
+- Elevation controls the onset and the end of the snow season
+- Snow depth and SWE tell different stories (compaction)
+- The model output is only as good as its forcings: precipitation phase,
+  `SnowCorrFactor`, temperature lapse rates
+:::
+::::
+
+::: notes
+Plan B: screenshots or a short video of the app if the network fails.
+:::
+
+# Way forward {background-color="#1f4e79"}
+
+## Further developments
+
+- **Observations**: overlay snow depth stations and satellite snow cover (e.g. MODIS,
+  Sentinel-2) on model maps and series
+- **From raster to terra**: faster I/O for long and high-resolution simulations
+- **Generic app**: point the app to any GEOtop folder (`wpath`) and let it
+  discover the available outputs from `geotop.inpts`
+- **Ensembles and scenarios**: compare runs (calibration, climate scenarios) side by side
+- **Reproducible reports**: this presentation is itself a Quarto document
+  built from the simulation output
+
+## Discussion
+
+- **geotopbricks** allows the graphical representation of GEOtop results in R,
+  useful for hydrologists and researchers
+- Users interact with GEOtop through the R environment and the GEOtop keyword
+  system, without digging into the simulation folder structure
+- The processing of a GEOtop simulation is reproducible for any other simulation;
+  results can be automatically documented in reports and presentations
+
+## Conclusions and way forward
+
+:::: columns
+::: {.column width="55%"}
+- **geotopbricks** is an interface of GEOtop in R, *speaking the language of GEOtop*
+- R code based on geotopbricks helps building further packages and apps:
+  analytics, model calibration, visualization
+- Open source (and not only) hydrological models need powerful interfaces to process
+  I/O in a **FAIR** way
+:::
+::: {.column width="45%"}
+![](../user2019/resources/images/FAIR_data_principles.jpg){width="100%"}
+:::
+::::
+
+## Acknowledgements
+
+:::: columns
+::: {.column width="70%"}
+- All **GEOtop** developers and users, in particular Matteo Dall'Amico, Stefano Cozzini,
+  Alberto Sartori, Stefano Endrizzi, Samuel Senoner and Riccardo Rigon, who provided
+  images about GEOtop
+- **Giacomo Bertoldi** and **Elisa Bortoli** (Eurac Research) for the simulations
+- The **R** community, whose packages make it possible to analyse and visualise GEOtop data
+- Find us on GitHub: **@ecor** (presenter), **@EURAC-Ecohydro** (co-authors)
+:::
+::: {.column width="30%"}
+![](../erum2020/resources/images/giacomo.jpg){width="45%"} ![](../erum2020/resources/images/elisa.jpg){width="45%"}
+:::
+::::
+
+::: notes
+useR! 2019 talk video: https://www.youtube.com/watch?v=sKMCyoOnpf8
+:::
+
+## Thank you
+
+- geotopbricks on CRAN: <https://cran.r-project.org/package=geotopbricks>
+- Source: <https://github.com/ecor/geotopbricks>
+- This material: <https://github.com/ecor/geotopbricks_doc/tree/master/snow2026>
+- GEOtop: <https://github.com/geotopmodel/geotop>
+
+**Emanuele Cordano**, Rendena100, [www.rendena100.eu](https://www.rendena100.eu)
+
+# Addendum {background-color="#1f4e79"}
+
+## Soil water pressure head at P2 and B2
+
+```{r}
+#| echo: false
+psi_B2 <- get.geotop.inpts.keyword.value("SoilLiqWaterPressProfileFile", wpath = wpath_B2,
+            data.frame = TRUE, date_field = "Date12.DDMMYYYYhhmm.", tz = tz, zlayer.formatter = "z%04d")
+psi_P2 <- get.geotop.inpts.keyword.value("SoilLiqWaterPressProfileFile", wpath = wpath_P2,
+            data.frame = TRUE, date_field = "Date12.DDMMYYYYhhmm.", tz = tz, zlayer.formatter = "z%04d")
+psi <- rbind(to_long(psi_B2, "B2"), to_long(psi_P2, "P2"))
+ggplot(psi, aes(time, value, colour = variable, linetype = site)) + geom_line(linewidth = 0.8) +
+  scale_colour_manual(values = rainbow(length(depths)), labels = hudepths) +
+  labs(x = NULL, y = "Soil water pressure head [mm]", colour = NULL, linetype = NULL) +
+  theme_bw(base_size = 15)
+```
+
+## Output data analytics: soil moisture distribution
+
+Distribution of daily soil water content at 18 cm depth (August):
+
+```{r}
+#| echo: false
+#| fig-height: 4.2
+dmed <- function(x) { a <- aggregate(x[, "z0018"], as.Date(zoo::index(x)), median)
+                      data.frame(day = zoo::index(a), v = as.numeric(a)) }
+d18 <- merge(dmed(SWC_P2), dmed(SWC_B2), by = "day", suffixes = c("_P2", "_B2"))
+d18$month <- format(d18$day, "%m-%Y")
+d18 <- subset(d18, month %in% sprintf("08-%d", 2010:2014))
+d18m <- melt(d18[, c("month", "v_P2", "v_B2")], id = "month")
+d18m$variable <- sub("v_", "", d18m$variable)
+ggplot(d18m, aes(month, value)) + geom_boxplot() + facet_grid(. ~ variable) +
+  labs(x = NULL, y = "SWC [-]", title = "Box plot: daily soil water content") +
+  theme_bw(base_size = 15)
+```
