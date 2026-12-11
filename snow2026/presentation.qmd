@@ -11,6 +11,7 @@ format:
     logo: ../erum2020/resources/logo/logo_rendena100.png
     footer: "geotopbricks · GEOtop · R/Shiny — snow2026"
     slide-number: true
+    pdf-separate-fragments: false
     code-line-numbers: false
     highlight-style: github
     embed-resources: true
