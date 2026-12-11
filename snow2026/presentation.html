@@ -1142,7 +1142,11 @@ display:block!important;
 <ul>
 <li>Distributed, physically based model of the <strong>water and energy balance</strong> (<a href="https://www.geotop.org">geotop.org</a>, open source C/C++)</li>
 <li>Multi-layer <strong>snowpack</strong>: accumulation, compaction, melt, refreezing, sublimation</li>
-<li>Snow interacts with soil freezing, runoff and the surface energy balance</li>
+<li>Two ways of running it:
+<ul>
+<li><strong>1D</strong>: water and energy balance in a single soil column; ideal to simulate snow depth, snow water equivalent (SWE) and soil temperature</li>
+<li><strong>3D</strong>: as 1D, plus the challenge of understanding what happens to runoff: three-dimensional water balance (3D Richards equation)</li>
+</ul></li>
 <li><strong>Output</strong>: maps (SWE, snow depth, …), point time series, snow and soil profiles, basin averages, discharge</li>
 </ul>
 </div></div>
