@@ -1,0 +1,260 @@
+---
+title: "From GEOtop snow simulations to interactive maps"
+subtitle: "geotopbricks and R/Shiny for snow modelling"
+author: "Emanuele Cordano (Rendena100)"
+date: "Snow modelling course, University of Trento, February 2027"
+output:
+  ioslides_presentation:
+    widescreen: true
+    smaller: true
+    logo: ../erum2020/resources/logo/logo_rendena100.png
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 10, fig.height = 4.5, fig.align = "center")
+source("R/snow_helpers.R")
+library(ggplot2)
+wpath <- default_wpath()     ## GEOtop 3D run, Val Venosta/Vinschgau
+tz    <- geotop_tz
+img   <- "../erum2020/resources/images/"
+```
+
+## Outline
+
+1. **GEOtop**: a physically based model producing a lot of snow output
+2. **geotopbricks**: reading GEOtop through its own keywords
+3. **A snow case study**: Val Venosta/Vinschgau, winter 2010-11
+4. **From scripts to apps**: interactive exploration with R/Shiny
+5. **Further developments**
+
+<!-- ===================================================== 1. CONTEXT -->
+
+## GEOtop in one slide
+
+<div class="columns-2">
+![](../erum2020/resources/images/geotop_revised.png){width=100%}
+
+- Distributed, physically based model of the **water and energy balance**
+  (www.geotop.org, open source C/C++)
+- Multi-layer **snowpack**: accumulation, compaction, melt, refreezing, sublimation
+- Snow interacts with soil freezing, runoff and the surface energy balance
+- **Output**: maps (SWE, snow depth, ...), point time series, snow and soil
+  profiles, basin averages, discharge
+</div>
+
+## The configuration file is the map of the simulation
+
+<div class="columns-2">
+![](../erum2020/resources/images/Capture_IO_GEOtopJPG.JPG){width=90%}
+
+All inputs and outputs are declared in **`geotop.inpts`**, as `keyword = value`:
+
+```
+InitDateDDMMYYYYhhmm = 16/10/2010 12:00
+EndDateDDMMYYYYhhmm  = 16/10/2012 12:00
+PointOutputFile      = "output-tabs/point"
+SnowCoveredAreaFile  = "output-tabs/snowcover"
+SWEMapFile           = "output-maps/SWE"
+SnowDepthMapFile     = "output-maps/snowdepth"
+```
+
+**geotopbricks** parses `geotop.inpts` and imports the data into R:
+the user asks for a *keyword*, not for a file.
+</div>
+
+<!-- ===================================================== 2. GEOTOPBRICKS -->
+
+## geotopbricks: one function, many data types
+
+```{r}
+library(geotopbricks)
+wpath  ## the simulation folder (contains geotop.inpts)
+
+## A date
+get.geotop.inpts.keyword.value("InitDateDDMMYYYYhhmm", date = TRUE, wpath = wpath, tz = tz)
+
+## A static map (raster)
+dem <- get.geotop.inpts.keyword.value("DemFile", wpath = wpath, raster = TRUE)
+
+## Numeric vectors: coordinates of the control points
+get.geotop.inpts.keyword.value("CoordinatePointX", wpath = wpath, numeric = TRUE)
+```
+
+## Time series at a control point
+
+```{r}
+point6 <- get.geotop.inpts.keyword.value("PointOutputFile", wpath = wpath,
+            data.frame = TRUE, level = 6,                 ## point 6 -> point0006.txt
+            date_field = "Date12.DDMMYYYYhhmm.", tz = tz)
+class(point6)                                             ## a 'zoo' time series
+grep("snow", names(point6), value = TRUE)
+```
+
+## Maps at a given time
+
+```{r, fig.height = 3.6}
+swe <- rasterFromOutput2DMap("SWEMapFile", when = as.POSIXct("2011-03-01 12:00", tz = tz),
+                             wpath = wpath, tz = tz, use.read.raster.from.url = FALSE)
+swe
+```
+
+The same call works for `SnowDepthMapFile` and for any other 2D output map;
+`brickFromOutputSoil3DTensor()` does the same for 3D soil variables.
+
+<!-- ===================================================== 3. CASE STUDY -->
+
+## Case study: Val Venosta/Vinschgau (1 km grid, Oct 2010 - Oct 2012)
+
+```{r, echo = FALSE, fig.height = 3.9}
+pts <- snow_points(wpath)
+pts$z <- round(raster::extract(dem, pts[, c("x", "y")]))
+dem_df <- as.data.frame(raster::rasterToPoints(dem)); names(dem_df)[3] <- "z"
+ggplot() +
+  geom_raster(data = dem_df, aes(x, y, fill = z)) +
+  scale_fill_gradientn("Elevation\n[m a.s.l.]", colours = terrain.colors(10)) +
+  geom_point(data = pts, aes(x, y), shape = 21, fill = "red", size = 3) +
+  geom_text(data = pts, aes(x, y, label = sprintf("P%d (%d m)", id, z)),
+            nudge_y = 1500, size = 3.2) +
+  coord_equal() + theme_bw() + labs(x = NULL, y = NULL)
+```
+
+12 control points from the valley floor (~580 m) to the glaciated ridges (~3100 m).
+
+## SWE along an elevation gradient
+
+`snow_point_series()` wraps `get.geotop.inpts.keyword.value("PointOutputFile", level = i, ...)`
+
+```{r, echo = FALSE, fig.height = 3.8}
+sel <- c(3, 6, 12)                                       ## ~1960, ~2770, ~3120 m
+swe_pts <- do.call(rbind, lapply(sel, function(i) {
+  s <- daily_mean(snow_point_series(wpath, i)[, "snow_water_equivalent.mm."])
+  data.frame(time = zoo::index(s), swe = as.numeric(s), point = sprintf("P%d (%d m)", i, pts$z[i]))
+}))
+swe_pts <- subset(swe_pts, time < as.Date("2011-09-01"))   ## hydrological year 2010-11
+ggplot(swe_pts, aes(time, swe, colour = point)) + geom_line(linewidth = 0.8) +
+  labs(x = NULL, y = "SWE [mm]", colour = NULL) + theme_bw(base_size = 14)
+```
+
+## Snow maps through the winter
+
+`snow_map()` wraps `rasterFromOutput2DMap("SWEMapFile", when = dates, ...)`
+
+```{r, echo = FALSE, fig.height = 3.4}
+dates <- c("2010-12-15", "2011-02-15", "2011-04-15", "2011-06-01")
+invisible(capture.output(swe_maps <- snow_map(wpath, paste(dates, "12:00"), keyword = "SWEMapFile")))
+swe_df <- do.call(rbind, lapply(seq_along(dates), function(k) {
+  d <- as.data.frame(raster::rasterToPoints(swe_maps[[k]])); names(d)[3] <- "swe"
+  d$date <- dates[k]; d }))
+ggplot(swe_df, aes(x, y, fill = pmin(swe, 500))) + geom_raster() + facet_wrap(~ date, nrow = 1) +
+  scale_fill_gradientn("SWE [mm]", colours = c("grey90", "lightblue", "blue", "navy")) +
+  coord_equal() + theme_void(base_size = 13)
+```
+
+## The basin view: snow cover and mean SWE
+
+`get.geotop.inpts.keyword.value("SnowCoveredAreaFile", data.frame = TRUE, ...)`
+
+```{r, echo = FALSE, fig.height = 3.8}
+sca <- daily_mean(snow_basin_series(wpath)[, c("perc.SCA", "SWEav")])
+sca_df <- data.frame(time = zoo::index(sca), coredata(sca))
+sca_df <- subset(sca_df, time < as.Date("2011-09-01"))       ## hydrological year 2010-11
+ggplot(sca_df, aes(time)) +
+  geom_area(aes(y = perc.SCA), fill = "lightblue", alpha = 0.6) +
+  geom_line(aes(y = SWEav / 2), colour = "navy", linewidth = 0.8) +
+  scale_y_continuous("Snow covered area [%]", sec.axis = sec_axis(~ . * 2, name = "Mean SWE [mm]")) +
+  labs(x = NULL) + theme_bw(base_size = 14)
+```
+
+## Peak SWE vs elevation
+
+```{r, echo = FALSE, fig.height = 3.6}
+pts$peak_swe <- sapply(pts$id, function(i)
+  max(snow_point_series(wpath, i)[, "snow_water_equivalent.mm."], na.rm = TRUE))
+ggplot(pts, aes(z, peak_swe, label = paste0("P", id))) + geom_point(size = 3, colour = "navy") +
+  geom_text(nudge_y = 30) + labs(x = "Elevation [m a.s.l.]", y = "Peak SWE [mm]") +
+  theme_bw(base_size = 14)
+```
+
+A few lines of R per question: **the simulation becomes a dataset**.
+
+<!-- ===================================================== 4. SHINY -->
+
+## From scripts to apps: why Shiny?
+
+- Simulations are **big** (here: 1462 snapshots for each map variable) and
+  **multi-dimensional** (space × time × variable × depth)
+- Static figures answer *one* question; an app lets you ask *many*
+- With Shiny the same geotopbricks code becomes **reactive**: the user picks
+  the variable, the date and the point, and R reads only what is needed
+
+<br>
+
+**Live example** (full app, multi-simulation):
+http://rendena101.cloud:3838/public/geotopshiny_dev/geotopshiny01point_multiwpath/
+
+**Teaching example** (this folder): `snow2026/app/app.R`
+
+## Anatomy of the teaching app
+
+```{r, eval = FALSE}
+ui <- fluidPage(
+  sidebarLayout(
+    sidebarPanel(
+      selectInput("keyword", "Map variable", c(SWE = "SWEMapFile", "Snow depth" = "SnowDepthMapFile")),
+      sliderInput("when", "Date", min = start, max = end, value = start, timeFormat = "%Y-%m-%d"),
+      selectInput("point", "Control point", choices = pts$id)),
+    mainPanel(leafletOutput("map"), plotOutput("series"))))
+
+server <- function(input, output, session) {
+  snow <- reactive(snow_map(wpath, input$when, keyword = input$keyword))  ## geotopbricks
+  output$map <- renderLeaflet(leaflet() %>% addTiles() %>% addRasterImage(snow()))
+  output$series <- renderPlot(plot(snow_point_series(wpath, as.integer(input$point))))
+}
+shinyApp(ui, server)
+```
+
+Three inputs, two outputs, **one geotopbricks call per output**.
+
+## Live demo
+
+<div class="columns-2">
+**What to look at**
+
+1. SWE map on a winter date, then move the slider into the melt season
+2. Click a high and a low control point: compare timing of melt-out
+3. Switch to snow depth: density at work
+4. Basin snow cover vs time
+
+**Things to notice**
+
+- Elevation controls the onset and the end of the snow season
+- Snow depth and SWE tell different stories (compaction)
+- The model output is only as good as its forcings: precipitation phase,
+  `SnowCorrFactor`, temperature lapse rates
+</div>
+
+<!-- ===================================================== 5. WAY FORWARD -->
+
+## Further developments
+
+- **Observations**: overlay snow depth stations and satellite snow cover (e.g. MODIS,
+  Sentinel-2) on model maps and series
+- **From raster to terra**: faster I/O for long and high-resolution simulations
+- **Generic app**: point the app to any GEOtop folder (`wpath`) and let it
+  discover the available outputs from `geotop.inpts`
+- **Ensembles and scenarios**: compare runs (calibration, climate scenarios)
+  side by side
+- **Reproducible reports**: this presentation is itself an R Markdown document
+  built from the simulation output
+
+## Thank you
+
+- geotopbricks on CRAN: https://cran.r-project.org/package=geotopbricks
+- Source: https://github.com/ecor/geotopbricks
+- This material: https://github.com/ecor/geotopbricks_doc/tree/master/snow2026
+- GEOtop: https://github.com/geotopmodel/geotop
+
+<br>
+
+**Emanuele Cordano**, Rendena100, www.rendena100.eu
