@@ -9,7 +9,8 @@ format:
   revealjs:
     theme: default
     logo: ../erum2020/resources/logo/logo_rendena100.png
-    footer: "geotopbricks · GEOtop · R/Shiny — snow2026"
+    footer: '<img src="resources/hex_geotopbricks_v1.png" class="hexlogo"> <img src="resources/hex_geotopbricks_v2.png" class="hexlogo"> <span class="foottext">geotopbricks · GEOtop · R/Shiny — snow2026</span>'
+    css: resources/snow2026.css
     slide-number: true
     pdf-separate-fragments: false
     code-line-numbers: false
@@ -633,26 +634,6 @@ Plan B: screenshots or a short video of the app if the network fails.
 ![](../user2019/resources/images/FAIR_data_principles.jpg){width="100%"}
 :::
 ::::
-
-## Acknowledgements
-
-:::: columns
-::: {.column width="70%"}
-- All **GEOtop** developers and users, in particular Matteo Dall'Amico, Stefano Cozzini,
-  Alberto Sartori, Stefano Endrizzi, Samuel Senoner and Riccardo Rigon, who provided
-  images about GEOtop
-- **Giacomo Bertoldi** and **Elisa Bortoli** (Eurac Research) for the simulations
-- The **R** community, whose packages make it possible to analyse and visualise GEOtop data
-- Find us on GitHub: **@ecor** (presenter), **@EURAC-Ecohydro** (co-authors)
-:::
-::: {.column width="30%"}
-![](../erum2020/resources/images/giacomo.jpg){width="45%"} ![](../erum2020/resources/images/elisa.jpg){width="45%"}
-:::
-::::
-
-::: notes
-useR! 2019 talk video: https://www.youtube.com/watch?v=sKMCyoOnpf8
-:::
 
 ## Thank you
 
