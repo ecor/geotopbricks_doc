@@ -2,7 +2,7 @@
 
 Material for the seminar at the snow modelling course, University of Trento (February 2027).
 
-- `presentation.Rmd`: slides (ioslides, R Markdown), rendered as `presentation.html`
+- `presentation.qmd`: slides (Quarto, revealjs), rendered as a self-contained `presentation.html`
 - `R/snow_helpers.R`: small wrappers around **geotopbricks** used by slides and app
 - `app/app.R`: teaching Shiny app (SWE / snow depth maps, control-point series, basin snow cover)
 
@@ -22,10 +22,13 @@ repository (`../erum2020/resources/simulation/Vinschgau`, Oct 2010 - Oct 2012, 1
 
 ## Build
 
+Requires the [Quarto CLI](https://quarto.org/docs/get-started/). In the slides: `S` opens speaker notes, `F` full screen, `E` PDF export mode.
+
+
 ```r
-install.packages(c("geotopbricks", "ggplot2", "rmarkdown", "shiny", "leaflet", "sf"))
+install.packages(c("geotopbricks", "ggplot2", "rmarkdown", "quarto", "shiny", "leaflet", "sf"))
 setwd("snow2026")
-rmarkdown::render("presentation.Rmd")
+quarto::quarto_render("presentation.qmd")   ## or, from a shell: quarto render presentation.qmd
 shiny::runApp("app")
 ## another GEOtop simulation:
 Sys.setenv(GEOTOP_WPATH = "/path/to/simulation"); shiny::runApp("app")
